@@ -8,6 +8,18 @@ vim.fn.sign_define("DiagnosticSignInfo",
 vim.fn.sign_define("DiagnosticSignHint",
   { text = "󰌵", texthl = "DiagnosticSignHint" })
 
+-- .DS_Store handling: always hidden by default (even outside .gitignore).
+-- `H` (toggle_hidden) keeps them hidden unless `:DS` has opted them in.
+-- `:DS` only flips the preference; it takes effect on the next `H` press.
+local ds_show_with_hidden = false
+local fs_toggle_hidden = require("neo-tree.sources.filesystem.commands").toggle_hidden
+
+vim.api.nvim_create_user_command("DS", function()
+  ds_show_with_hidden = not ds_show_with_hidden
+  vim.notify(".DS_Store " .. (ds_show_with_hidden and "will show" or "will stay hidden")
+    .. " when toggling hidden files", vim.log.levels.INFO)
+end, { desc = "Toggle whether neo-tree's hidden toggle includes .DS_Store" })
+
 require("neo-tree").setup({
   close_if_last_window = false, -- Close Neo-tree if it is the last window left in the tab
   popup_border_style = "rounded",
@@ -169,6 +181,7 @@ require("neo-tree").setup({
       hide_gitignored = true,
       hide_hidden = false, -- only works on Windows for hidden files/directories
       hide_by_name = {
+        ".DS_Store", -- hidden like any other filtered item once :DS opts it in
         --"node_modules"
       },
       hide_by_pattern = { -- uses glob style patterns
@@ -179,7 +192,7 @@ require("neo-tree").setup({
         --".gitignored",
       },
       never_show = { -- remains hidden even if visible is toggled to true, this overrides always_show
-        --".DS_Store",
+        ".DS_Store", -- removed/re-added by the toggle_hidden override below, per :DS
         --"thumbs.db"
       },
       never_show_by_pattern = { -- uses glob style patterns
@@ -231,7 +244,13 @@ require("neo-tree").setup({
       },
     },
 
-    commands = {} -- Add a custom command or override a global one using the same function name
+    commands = { -- Add a custom command or override a global one using the same function name
+      toggle_hidden = function(state)
+        -- apply the :DS preference only now, so :DS itself never changes the tree
+        state.filtered_items.never_show[".DS_Store"] = (not ds_show_with_hidden) or nil
+        fs_toggle_hidden(state)
+      end,
+    },
   },
   buffers = {
     follow_current_file = {
