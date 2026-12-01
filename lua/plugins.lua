@@ -6,7 +6,6 @@ return {
     'nvim-telescope/telescope.nvim',
     dependencies = {
       { 'nvim-lua/plenary.nvim' },
-      { 'BurntSushi/ripgrep' },
     }
   },
   { 'mason-org/mason.nvim',       opts = {} },

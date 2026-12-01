@@ -13,28 +13,7 @@ end
 if vim.fn.executable("tree-sitter") == 1 then
   install_parsers()
 else
-  local registry = require("mason-registry")
-  registry.refresh(function()
-    local ok, pkg = pcall(registry.get_package, "tree-sitter-cli")
-    if not ok then
-      vim.notify("treesitter: Mason has no tree-sitter-cli package; install it manually", vim.log.levels.ERROR)
-      return
-    end
-    if pkg:is_installed() then
-      install_parsers() -- installed but PATH was stale; Mason's bin is on PATH now
-      return
-    end
-    if pkg:is_installing() then return end -- e.g. config re-sourced mid-install
-
-    vim.notify("treesitter: installing tree-sitter-cli via Mason…")
-    pkg:install({}, vim.schedule_wrap(function(success, err)
-      if success then
-        install_parsers()
-      else
-        vim.notify("treesitter: tree-sitter-cli install failed: " .. vim.inspect(err), vim.log.levels.ERROR)
-      end
-    end))
-  end)
+  require("config.tools").mason({ "tree-sitter-cli" }, install_parsers)
 end
 
 if vim.fn.executable("cc") == 0 then

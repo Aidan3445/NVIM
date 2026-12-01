@@ -38,4 +38,6 @@ vim.keymap.set("n", "<C-a>", "ggVG", { desc = "select all" })
 -- change increment number to <C-c>
 vim.keymap.set("n", "<C-c>", "<C-a>", { desc = "increment number" })
 
+vim.keymap.set("n", "<leader>S", "<cmd>w<CR>", { desc = "save" })
+
 vim.keymap.set("n", "<leader>pwd", ":let @+ = expand('%:p')<CR>", { desc = "copy pwd to clipboard" })

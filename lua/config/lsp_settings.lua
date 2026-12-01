@@ -1,6 +1,16 @@
 require('mason').setup()
 require('mason-lspconfig').setup()
 
+require('config.tools').mason({
+  'eslint-lsp',
+  'harper-ls',
+  'json-lsp',
+  'lua-language-server',
+  'pyright',
+  'tailwindcss-language-server',
+  'typescript-language-server',
+})
+
 -- Only start sourcekit for Swift/Obj-C buffers (root_dir + capabilities come from
 -- nvim-lspconfig's lsp/sourcekit.lua). Previously it was started for every session.
 vim.lsp.config('sourcekit', {
