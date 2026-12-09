@@ -13,6 +13,7 @@ end
 require("config.cmp")
 require("config.colors")
 require("config.conform")
+require("config.gitdiff")
 require("config.harpoon")
 require("config.image")
 require("config.lsp_settings")
