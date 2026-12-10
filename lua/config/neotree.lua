@@ -20,6 +20,101 @@ vim.api.nvim_create_user_command("DS", function()
     .. " when toggling hidden files", vim.log.levels.INFO)
 end, { desc = "Toggle whether neo-tree's hidden toggle includes .DS_Store" })
 
+-- Git panel diff preview: P on a file or folder in the git_status panel opens its
+-- `git diff HEAD` in a float on the right. Moving the cursor in the panel updates it;
+-- P, q or <Esc> in the float closes it, and it closes when the panel does.
+local gd_win, gd_group, gd_last_path
+
+local function gd_close()
+  if gd_group then
+    pcall(vim.api.nvim_del_augroup_by_id, gd_group)
+    gd_group = nil
+  end
+  if gd_win and vim.api.nvim_win_is_valid(gd_win) then
+    vim.api.nvim_win_close(gd_win, true)
+  end
+  gd_win, gd_last_path = nil, nil
+end
+
+local function gd_diff_lines(root, node)
+  -- git runs with -C root, so pass the repo-relative path for readable headers
+  local rel = node.path:sub(1, #root) == root and node.path:sub(#root + 2) or node.path
+  local cmd = { "git", "-C", root, "diff", "HEAD", "--", rel }
+  -- neo-tree reports untracked files as "?" (no trailing char), so match on that
+  if node.type ~= "directory" and node.extra and node.extra.git_status == "?" then
+    -- untracked: diff against nothing (--no-index exits 1 when there are changes; that's fine)
+    cmd = { "git", "-C", root, "diff", "--no-index", "--", "/dev/null", rel }
+  end
+  local res = vim.system(cmd, { text = true }):wait()
+  if (res.stdout or "") == "" then
+    local msg = res.stderr ~= "" and res.stderr or ("No diff for " .. node.name)
+    return vim.split(msg, "\n", { plain = true, trimempty = true })
+  end
+  local lines = vim.split(res.stdout, "\n", { plain = true })
+  if lines[#lines] == "" then table.remove(lines) end
+  return lines
+end
+
+local function gd_render(lines)
+  local buf = gd_win and vim.api.nvim_win_is_valid(gd_win) and vim.api.nvim_win_get_buf(gd_win) or nil
+  if not buf then
+    buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[buf].bufhidden = "wipe"
+    vim.bo[buf].filetype = "diff"
+    for _, k in ipairs({ "q", "<Esc>", "P" }) do
+      vim.keymap.set("n", k, gd_close, { buffer = buf, nowait = true, desc = "close git diff preview" })
+    end
+  end
+  vim.bo[buf].modifiable = true
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].modifiable = false
+  if gd_win and vim.api.nvim_win_is_valid(gd_win) then
+    vim.api.nvim_win_set_buf(gd_win, buf)
+  else
+    local width = math.floor(vim.o.columns * 0.5)
+    gd_win = vim.api.nvim_open_win(buf, false, {
+      relative = "editor",
+      width = width,
+      height = vim.o.lines - 8,
+      row = 2,
+      col = vim.o.columns - width - 2,
+      style = "minimal",
+      border = "rounded",
+      title = " git diff ",
+      title_pos = "center",
+    })
+  end
+end
+
+local function gd_preview(state)
+  if gd_win and vim.api.nvim_win_is_valid(gd_win) then
+    return gd_close()
+  end
+  local node = state.tree:get_node()
+  if not node then return end
+  gd_last_path = node.path
+  gd_render(gd_diff_lines(state.path, node))
+
+  gd_group = vim.api.nvim_create_augroup("NeoTreeGitDiffPreview", { clear = true })
+  vim.api.nvim_create_autocmd("CursorMoved", {
+    group = gd_group,
+    buffer = state.bufnr,
+    callback = function()
+      if not (gd_win and vim.api.nvim_win_is_valid(gd_win)) then return end
+      local n = state.tree:get_node()
+      if n and n.path ~= gd_last_path then
+        gd_last_path = n.path
+        gd_render(gd_diff_lines(state.path, n))
+      end
+    end,
+  })
+  vim.api.nvim_create_autocmd("BufWipeout", {
+    group = gd_group,
+    buffer = state.bufnr,
+    callback = gd_close,
+  })
+end
+
 require("neo-tree").setup({
   close_if_last_window = false, -- Close Neo-tree if it is the last window left in the tab
   popup_border_style = "rounded",
@@ -276,9 +371,13 @@ require("neo-tree").setup({
     },
   },
   git_status = {
+    commands = {
+      preview_diff = gd_preview,
+    },
     window = {
       position = "float",
       mappings = {
+        ["P"]  = "preview_diff",
         ["A"]  = "git_add_all",
         ["gu"] = "git_unstage_file",
         ["ga"] = "git_add_file",
